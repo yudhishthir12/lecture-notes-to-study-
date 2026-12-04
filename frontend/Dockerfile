@@ -31,6 +31,11 @@ ENV NEXT_OUTPUT_STANDALONE=true
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 
+# Internal URL used by next.config.js rewrites (/api proxy). Baked at build time,
+# so point it at the backend service on the compose network.
+ARG BACKEND_URL
+ENV BACKEND_URL=${BACKEND_URL}
+
 RUN npm run build
 
 # ------------------------------------------------------------------------------
@@ -46,7 +51,7 @@ ENV HOSTNAME="0.0.0.0"
 
 # Create non-root execution user
 RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
+RUN adduser --system --uid 1001 nextjsokn
 
 # Copy static assets and standalone server output
 COPY --from=builder /app/public ./public

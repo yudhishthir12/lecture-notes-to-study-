@@ -1,0 +1,102 @@
+# =============================================================================
+# LectureForge AI - Self-hosted stack
+# -----------------------------------------------------------------------------
+# Three containers:
+#   mysql    -> MySQL 8 database (root / root123)
+#   backend  -> FastAPI + Celery worker + in-container Redis
+#   frontend -> Next.js standalone server
+#
+# Each service reads its own env file from its own folder:
+#   backend/.env   frontend/.env
+# No secrets live in this file.
+#
+# Usage:
+#   docker compose up -d --build
+#   # Frontend API URL is baked at build time. For a remote server, build with:
+#   NEXT_PUBLIC_API_URL=http://YOUR_SERVER_IP:8000 docker compose up -d --build
+# =============================================================================
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: lectureforge-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: lectureforge
+      # Allow the root user to connect from other containers (backend).
+      MYSQL_ROOT_HOST: "%"
+    ports:
+      # Expose only on the host loopback; the backend reaches MySQL over the
+      # internal compose network. Remove or widen this if you need remote access.
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - lectureforge
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lectureforge-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend_uploads:/app/uploads
+      - backend_exports:/app/exports
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      - lectureforge
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Baked into the client bundle at build time.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        # Internal proxy target (next.config.js rewrites), baked at build time.
+        BACKEND_URL: http://backend:8000
+    container_name: lectureforge-frontend
+    restart: unless-stopped
+    env_file:
+      - ./frontend/.env
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      - lectureforge
+
+volumes:
+  mysql_data:
+  backend_uploads:
+  backend_exports:
+
+networks:
+  lectureforge:
+    driver: bridge
