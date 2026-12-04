@@ -51,7 +51,7 @@ ENV HOSTNAME="0.0.0.0"
 
 # Create non-root execution user
 RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjsokn
+RUN adduser --system --uid 1001 nextjs
 
 # Copy static assets and standalone server output
 COPY --from=builder /app/public ./public
